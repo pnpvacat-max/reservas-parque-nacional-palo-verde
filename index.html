@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reservas · Albergue Palo Verde (conectado a Google Sheets)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --marsh-deep:#1f3d38;
+    --marsh:#2f5c52;
+    --palo-verde:#5a8a6b;
+    --reed:#a9c98a;
+    --sand:#f3ecd9;
+    --sand-dark:#e6dabc;
+    --clay:#c1622f;
+    --clay-soft:#e0a879;
+    --ink:#1c2420;
+    --white:#fffdf7;
+    --line:#d8cca3;
+    --ok:#3d7a52;
+    --warn:#c1622f;
+    --danger:#a63333;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI', Arial, sans-serif;
+    background:var(--sand);
+    color:var(--ink);
+  }
+  h1,h2,h3{
+    font-family:Georgia, 'Times New Roman', serif;
+    letter-spacing:.02em;
+    margin:0;
+  }
+  .topbar{
+    background:linear-gradient(180deg,var(--marsh-deep),var(--marsh));
+    color:var(--white);
+    padding:22px 28px 26px;
+  }
+  .topbar .eyebrow{
+    text-transform:uppercase;
+    font-size:11px;
+    letter-spacing:.18em;
+    color:var(--reed);
+    margin-bottom:6px;
+  }
+  .topbar h1{font-size:26px;}
+  .topbar p{margin:6px 0 0;font-size:13px;color:#dfe8dd;max-width:640px;}
+  .wrap{
+    max-width:1180px;
+    margin:0 auto;
+    padding:22px 20px 60px;
+  }
+  .gauge-row{
+    display:flex;
+    gap:16px;
+    flex-wrap:wrap;
+    margin-bottom:22px;
+  }
+  .card{
+    background:var(--white);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:16px 18px;
+  }
+  .gauge-card{flex:1;min-width:220px;}
+  .gauge-card .label{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#6b6350;margin-bottom:8px;}
+  .gauge-track{
+    position:relative;
+    height:14px;
+    background:var(--sand-dark);
+    border-radius:7px;
+    overflow:hidden;
+    border:1px solid var(--line);
+  }
+  .gauge-fill{
+    height:100%;
+    background:linear-gradient(90deg,var(--marsh),var(--palo-verde));
+    transition:width .3s;
+  }
+  .gauge-fill.warn{background:linear-gradient(90deg,#a06a2c,var(--clay));}
+  .gauge-fill.danger{background:linear-gradient(90deg,#7c2222,var(--danger));}
+  .gauge-mark{
+    position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.35;
+  }
+  .gauge-numbers{display:flex;justify-content:space-between;font-size:12px;margin-top:6px;color:#5b5544;}
+  .gauge-numbers strong{color:var(--ink);font-size:16px;}
+
+  .section-title{
+    display:flex;align-items:baseline;gap:10px;margin:26px 0 12px;
+  }
+  .section-title h2{font-size:18px;}
+  .section-title span{font-size:12px;color:#786f57;}
+
+  .rooms-panel{margin-bottom:8px;}
+  .rooms-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(230px,1fr));
+    gap:10px;
+    margin-top:10px;
+  }
+  .room-edit{
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:10px 12px;
+    background:#fbf8ee;
+  }
+  .room-edit input[type=text]{
+    width:100%;font-size:14px;font-weight:600;border:none;background:transparent;
+    padding:2px 0;margin-bottom:6px;font-family:Georgia,serif;color:var(--marsh-deep);
+  }
+  .room-edit input[type=text]:focus{outline:1px solid var(--palo-verde);border-radius:4px;}
+  .room-edit .row{display:flex;align-items:center;gap:8px;font-size:12px;color:#665f4c;}
+  .room-edit input[type=number]{width:52px;padding:2px 4px;border:1px solid var(--line);border-radius:4px;}
+  .room-edit label.chk{display:flex;align-items:center;gap:4px;}
+  .toggle-rooms{
+    background:none;border:1px solid var(--marsh);color:var(--marsh);
+    border-radius:20px;padding:5px 14px;font-size:12px;cursor:pointer;
+  }
+  .toggle-rooms:hover{background:var(--marsh);color:var(--white);}
+
+  .cal-controls{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+  .cal-controls button{
+    background:var(--marsh);color:var(--white);border:none;border-radius:6px;
+    padding:6px 12px;cursor:pointer;font-size:13px;
+  }
+  .cal-controls button:hover{background:var(--marsh-deep);}
+  .cal-controls .month-label{font-family:Georgia,serif;font-size:16px;min-width:170px;text-align:center;}
+  .legend{display:flex;gap:12px;margin-left:auto;flex-wrap:wrap;font-size:12px;}
+  .legend span{display:flex;align-items:center;gap:5px;}
+  .legend i{width:12px;height:12px;border-radius:3px;display:inline-block;}
+
+  .cal-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--white);}
+  table.cal{border-collapse:collapse;width:100%;font-size:12px;}
+  table.cal th, table.cal td{border-bottom:1px solid #ece3c6;border-right:1px solid #ece3c6;padding:0;}
+  table.cal th{
+    background:var(--sand-dark);color:var(--marsh-deep);font-weight:600;
+    padding:6px 2px;position:sticky;top:0;text-align:center;min-width:26px;
+  }
+  table.cal th.today{background:var(--clay-soft);}
+  table.cal td.room-name{
+    background:#fbf8ee;font-weight:600;color:var(--marsh-deep);
+    padding:8px 10px;white-space:nowrap;position:sticky;left:0;font-family:Georgia,serif;font-size:13px;z-index:1;
+  }
+  table.cal td.day-cell{height:34px;position:relative;min-width:26px;cursor:pointer;}
+  table.cal td.day-cell:hover{background:#f6f0dc;}
+  table.cal td.day-cell.occ-partial{background:#dfeada;}
+  table.cal td.day-cell.occ-partial:hover{background:#cfe0c8;}
+  table.cal td.day-cell.occ-full{background:#f3cdb8;}
+  table.cal td.day-cell.occ-full:hover{background:#eebda2;}
+  .res-label{
+    position:absolute;top:2px;left:2px;right:2px;bottom:2px;border-radius:3px;
+    font-size:9px;line-height:1.15;color:var(--white);padding:1px 3px;overflow:hidden;
+    display:flex;align-items:center;cursor:pointer;white-space:nowrap;text-overflow:ellipsis;
+    box-shadow:0 1px 2px rgba(0,0,0,.15);
+  }
+  .bar{
+    position:absolute;top:4px;bottom:4px;border-radius:4px;font-size:10px;color:var(--white);
+    display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0 2px;white-space:nowrap;
+    box-shadow:0 1px 2px rgba(0,0,0,.15);
+  }
+
+  .list-panel{margin-top:30px;}
+  table.reslist{width:100%;border-collapse:collapse;font-size:13px;background:var(--white);border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  table.reslist th{background:var(--marsh);color:var(--white);text-align:left;padding:8px 10px;font-weight:600;}
+  table.reslist td{padding:8px 10px;border-bottom:1px solid #ece3c6;vertical-align:top;}
+  table.reslist tr:last-child td{border-bottom:none;}
+  .tag{padding:2px 8px;border-radius:12px;font-size:11px;color:var(--white);}
+  .actions button{
+    border:none;background:none;cursor:pointer;color:var(--marsh);font-size:12px;text-decoration:underline;margin-right:8px;
+  }
+  .actions button.del{color:var(--danger);}
+
+  .fab{
+    position:fixed;right:26px;bottom:26px;
+    background:var(--clay);color:var(--white);border:none;border-radius:50px;
+    padding:14px 22px;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);
+  }
+  .fab:hover{background:#a54f22;}
+
+  .modal-bg{
+    position:fixed;inset:0;background:rgba(20,30,25,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:50;
+  }
+  .modal-bg.open{display:flex;}
+  .modal{
+    background:var(--white);border-radius:10px;padding:22px 24px;max-width:480px;width:100%;max-height:88vh;overflow-y:auto;
+  }
+  .modal h3{font-size:18px;margin-bottom:14px;color:var(--marsh-deep);}
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:12px;color:#665f4c;margin-bottom:4px;}
+  .field input, .field select, .field textarea{
+    width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;font-size:13px;font-family:inherit;background:var(--sand);
+  }
+  .field textarea{resize:vertical;min-height:50px;}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .modal .btn-row{display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:10px;}
+  .btn-primary{background:var(--marsh);color:var(--white);border:none;padding:9px 18px;border-radius:6px;cursor:pointer;font-size:13px;}
+  .btn-primary:hover{background:var(--marsh-deep);}
+  .btn-secondary{background:none;border:1px solid var(--line);padding:9px 16px;border-radius:6px;cursor:pointer;font-size:13px;color:#665f4c;}
+  .warning-box{background:#fdf1e6;border:1px solid var(--clay-soft);color:#7a3d15;padding:8px 10px;border-radius:6px;font-size:12px;margin-bottom:10px;}
+  .danger-box{background:#f9e3e3;border:1px solid #d99;color:var(--danger);padding:8px 10px;border-radius:6px;font-size:12px;margin-bottom:10px;}
+  .empty{padding:26px;text-align:center;color:#8a806a;font-size:13px;}
+  .status-note{font-size:11px;color:#8a806a;margin-top:4px;}
+  .filter-row{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;}
+  .filter-row select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;background:var(--white);}
+
+  .actions-bar{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:10px 16px;background:#eee3c2;border-bottom:1px solid var(--line);
+  }
+  .actions-bar .btn-export{
+    background:var(--white);border:1px solid var(--marsh);color:var(--marsh);
+    padding:6px 14px;border-radius:20px;font-size:13px;cursor:pointer;
+  }
+  .actions-bar .btn-export:hover{background:var(--marsh);color:var(--white);}
+  .ro-toggle{
+    display:flex;align-items:center;gap:6px;font-size:13px;color:var(--marsh-deep);
+    margin-left:auto;cursor:pointer;user-select:none;
+  }
+  .ro-toggle input{transform:scale(1.1);}
+  .ro-banner{
+    display:none;background:var(--clay-soft);color:#5c2c0e;font-size:12px;
+    text-align:center;padding:6px;font-weight:600;letter-spacing:.03em;
+  }
+  body.readonly .ro-banner{display:block;}
+  body.readonly .fab,
+  body.readonly .toggle-rooms,
+  body.readonly .actions{display:none !important;}
+  body.readonly td.day-cell{cursor:default;}
+  body.readonly .bar{cursor:default !important;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="eyebrow">Área de Conservación Arenal - Tempisque · Uso interno</div>
+  <h1>Reservas del Albergue — Parque Nacional Palo Verde</h1>
+  <p>Control de ocupación por habitación para turistas, voluntarios y estudiantes. Capacidad física total: 36 personas (6 habitaciones × 6 camas). Aforo recomendado por servicios: 24 personas.</p>
+</div>
+
+<div class="ro-banner" id="roBanner">Modo solo lectura activado — consulta únicamente, sin edición</div>
+<div class="actions-bar">
+  <button class="btn-export" id="exportBtn">⬇ Exportar a Excel</button>
+  <button class="btn-export" id="refreshBtn">⟳ Sincronizar ahora</button>
+  <span class="status-note" id="syncStatus">Cargando…</span>
+  <label class="ro-toggle"><input type="checkbox" id="roToggle"> Modo solo lectura</label>
+</div>
+
+<div class="wrap">
+
+  <div class="gauge-row" id="gaugeRow"></div>
+
+  <div class="section-title">
+    <h2>Habitaciones</h2>
+    <span id="roomsSubtitle"></span>
+    <button class="toggle-rooms" id="toggleRoomsBtn" style="margin-left:auto;">Editar habitaciones</button>
+  </div>
+  <div class="card rooms-panel" id="roomsPanel" style="display:none;">
+    <div class="rooms-grid" id="roomsGrid"></div>
+    <p class="status-note">Cambia el nombre, la capacidad de camas y si la habitación está disponible. Los cambios se guardan automáticamente y los ve todo el personal.</p>
+  </div>
+
+  <div class="section-title">
+    <h2>Calendario por habitación</h2>
+    <span>Vista mensual · clic en una celda para crear una reserva</span>
+  </div>
+  <div class="cal-controls">
+    <button id="prevMonth">‹ Mes anterior</button>
+    <div class="month-label" id="monthLabel"></div>
+    <button id="nextMonth">Mes siguiente ›</button>
+    <div class="legend">
+      <span><i style="background:#3d7a52"></i>Turistas</span>
+      <span><i style="background:#2f5c52"></i>Voluntarios</span>
+      <span><i style="background:#a06a2c"></i>Estudiantes</span>
+      <span><i style="background:#5a5240"></i>Personal / Otro</span>
+      <span><i style="background:#dfeada;border:1px solid #b9cdb0"></i>Día con espacio</span>
+      <span><i style="background:#f3cdb8;border:1px solid #d9a880"></i>Día completo</span>
+    </div>
+  </div>
+  <div class="cal-scroll">
+    <table class="cal" id="calTable"></table>
+  </div>
+
+  <div class="section-title list-panel">
+    <h2>Listado de reservas</h2>
+    <span id="resCount"></span>
+  </div>
+  <div class="filter-row">
+    <select id="filterRoom"><option value="">Todas las habitaciones</option></select>
+    <select id="filterType">
+      <option value="">Todos los tipos</option>
+      <option value="turista">Turistas</option>
+      <option value="voluntario">Voluntarios</option>
+      <option value="estudiante">Estudiantes</option>
+      <option value="personal">Personal / Otro</option>
+    </select>
+    <select id="filterStatus">
+      <option value="">Vigentes y finalizadas</option>
+      <option value="future">Solo vigentes o futuras</option>
+      <option value="past">Solo finalizadas / no vigentes</option>
+    </select>
+  </div>
+  <div class="card" style="padding:0;">
+    <table class="reslist" id="resTable">
+      <thead><tr>
+        <th>Habitación</th><th>Grupo</th><th>Tipo</th><th>Personas</th><th>Entrada</th><th>Salida</th><th>Responsable</th><th>Contacto</th><th></th>
+      </tr></thead>
+      <tbody id="resTbody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<button class="fab" id="newResBtn">+ Nueva reserva</button>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h3 id="modalTitle">Nueva reserva</h3>
+    <div id="modalWarnings"></div>
+    <div class="field">
+      <label>Habitación</label>
+      <select id="fRoom"></select>
+    </div>
+    <div class="field">
+      <label>Nombre del grupo / responsable</label>
+      <input type="text" id="fGroup" placeholder="Ej. Universidad Nacional, grupo de 8">
+    </div>
+    <div class="two-col">
+      <div class="field">
+        <label>Tipo de huésped</label>
+        <select id="fType">
+          <option value="turista">Turista</option>
+          <option value="voluntario">Voluntario</option>
+          <option value="estudiante">Estudiante</option>
+          <option value="personal">Personal / Otro</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Número de personas</label>
+        <input type="number" id="fPeople" min="1" value="1">
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="field">
+        <label>Fecha de entrada</label>
+        <input type="date" id="fCheckin">
+      </div>
+      <div class="field">
+        <label>Fecha de salida</label>
+        <input type="date" id="fCheckout">
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="field">
+        <label>Responsable (funcionario/a que registra)</label>
+        <input type="text" id="fResponsable" placeholder="Nombre del funcionario del parque">
+      </div>
+      <div class="field">
+        <label>Contacto del grupo (teléfono / correo)</label>
+        <input type="text" id="fContact">
+      </div>
+    </div>
+    <div class="field">
+      <label>Notas</label>
+      <textarea id="fNotes" placeholder="Requerimientos especiales, alimentación, transporte, etc."></textarea>
+    </div>
+    <div class="btn-row">
+      <button class="btn-secondary" id="deleteResBtn" style="color:#a63333;display:none;">Eliminar reserva</button>
+      <div style="margin-left:auto;display:flex;gap:8px;">
+        <button class="btn-secondary" id="cancelModal">Cancelar</button>
+        <button class="btn-primary" id="saveModal">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ====================================================================
+// CONEXIÓN A GOOGLE SHEETS (vía Google Apps Script)
+// 1) Despliega el Apps Script (Code.gs) como aplicación web sobre tu hoja.
+// 2) Pega aquí la URL que te da el despliegue y el mismo token que pusiste
+//    en la constante SECRET_TOKEN del script.
+// ====================================================================
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyYcwFCSsx6EtCegj6BJ2gVmwF-F-I1eRbZth2oIr5Y0S_Irx9-2frIYXRZIIYOP2bP/exec';
+const SECRET_TOKEN = 'PaloVerde2026Alb';
+const AUTO_REFRESH_MS = 30000; // refresco automático cada 30s
+
+const SOFT_LIMIT = 24;
+let HARD_LIMIT = 36; // recalculated from active room capacities
+const MS_DAY = 86400000;
+
+let rooms = [];
+let reservations = [];
+let currentMonth = new Date().getMonth();
+let currentYear = new Date().getFullYear();
+let editingResId = null;
+let isSyncing = false;
+
+const defaultRooms = () => ([
+  {id:'r1', name:'Habitación 1', capacity:6, active:true},
+  {id:'r2', name:'Habitación 2', capacity:6, active:true},
+  {id:'r3', name:'Habitación 3', capacity:6, active:true},
+  {id:'r4', name:'Habitación 4', capacity:6, active:true},
+  {id:'r5', name:'Habitación 5', capacity:6, active:true},
+  {id:'r6', name:'Habitación 6', capacity:6, active:true},
+]);
+
+function uid(){ return 'res_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+function fmtDate(d){ return d.toISOString().slice(0,10); }
+function parseDate(s){
+  if(!s) return new Date(NaN);
+  const datePart = String(s).split('T')[0]; // por si Sheets devuelve fecha con hora, ej. 2026-01-01T06:00:00.000Z
+  const [y,m,d]=datePart.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+function isValidDate(d){ return d instanceof Date && !isNaN(d.getTime()); }
+function typeColor(t){
+  return {turista:'#3d7a52', voluntario:'#2f5c52', estudiante:'#a06a2c', personal:'#5a5240'}[t] || '#5a5240';
+}
+function typeLabel(t){
+  return {turista:'Turista', voluntario:'Voluntario', estudiante:'Estudiante', personal:'Personal / Otro'}[t] || t;
+}
+
+function setSyncStatus(text, isError){
+  const el = document.getElementById('syncStatus');
+  if(!el) return;
+  el.textContent = text;
+  el.style.color = isError ? '#a63333' : '#5b5544';
+}
+
+async function fetchFromSheet(){
+  if(APPS_SCRIPT_URL.indexOf('PEGA_AQUI') !== -1){
+    setSyncStatus('⚠ Falta configurar la URL del Apps Script (ver guía de configuración).', true);
+    return { rooms: defaultRooms(), reservations: [] };
+  }
+  const res = await fetch(`${APPS_SCRIPT_URL}?action=getData&_=${Date.now()}`);
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  if(data.error) throw new Error(data.error);
+  return data;
+}
+
+async function postToSheet(action, payload){
+  if(APPS_SCRIPT_URL.indexOf('PEGA_AQUI') !== -1){
+    setSyncStatus('⚠ Falta configurar la URL del Apps Script (ver guía de configuración).', true);
+    return;
+  }
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita preflight CORS
+    body: JSON.stringify({ action, token: SECRET_TOKEN, ...payload })
+  });
+  const data = await res.json();
+  if(data.error) throw new Error(data.error);
+}
+
+async function loadData(silent){
+  if(!silent) setSyncStatus('Sincronizando con Google Sheets…');
+  try{
+    const data = await fetchFromSheet();
+    rooms = (data.rooms && data.rooms.length) ? data.rooms : defaultRooms();
+    reservations = data.reservations || [];
+    setSyncStatus('Sincronizado con Google Sheets · ' + new Date().toLocaleTimeString('es-CR'));
+  }catch(e){
+    console.error(e);
+    if(!rooms.length) rooms = defaultRooms();
+    setSyncStatus('⚠ No se pudo sincronizar (' + e.message + '). Mostrando últimos datos disponibles.', true);
+  }
+  recalcHardLimit();
+}
+async function saveRooms(){
+  try{ await postToSheet('saveRooms', {rooms}); setSyncStatus('Guardado en Google Sheets · ' + new Date().toLocaleTimeString('es-CR')); }
+  catch(e){ console.error(e); setSyncStatus('⚠ No se pudo guardar en Sheets: ' + e.message, true); }
+}
+async function saveReservations(){
+  try{ await postToSheet('saveReservations', {reservations}); setSyncStatus('Guardado en Google Sheets · ' + new Date().toLocaleTimeString('es-CR')); }
+  catch(e){ console.error(e); setSyncStatus('⚠ No se pudo guardar en Sheets: ' + e.message, true); }
+}
+function recalcHardLimit(){
+  HARD_LIMIT = rooms.filter(r=>r.active).reduce((s,r)=>s+Number(r.capacity||0),0) || 36;
+}
+
+// ---------- Occupancy helpers ----------
+function occupancyOnDate(dateStr, excludeResId){
+  const d = parseDate(dateStr);
+  let total = 0;
+  reservations.forEach(r=>{
+    if(r.id===excludeResId) return;
+    const ci = parseDate(r.checkin), co = parseDate(r.checkout);
+    if(d>=ci && d<co) total += Number(r.people);
+  });
+  return total;
+}
+function roomOccupancyOnDate(roomId, dateStr, excludeResId){
+  const d = parseDate(dateStr);
+  let total = 0;
+  reservations.forEach(r=>{
+    if(r.id===excludeResId || r.roomId!==roomId) return;
+    const ci = parseDate(r.checkin), co = parseDate(r.checkout);
+    if(d>=ci && d<co) total += Number(r.people);
+  });
+  return total;
+}
+function currentTotalOccupancyToday(){
+  return occupancyOnDate(fmtDate(new Date()));
+}
+
+// ---------- Rendering: gauges ----------
+function renderGauges(){
+  const today = fmtDate(new Date());
+  const occToday = occupancyOnDate(today);
+  // "futuras/vigentes": estadías que aún no han terminado (checkout es hoy o después).
+  // Las que ya terminaron (checkout anterior a hoy) se consideran pasadas y no se cuentan aquí.
+  const futureReservations = reservations.filter(r=>{
+    const co = parseDate(r.checkout);
+    return isValidDate(co) && fmtDate(co) >= today;
+  });
+  const pctSoft = Math.min(100, (occToday/SOFT_LIMIT)*100);
+  const pctHard = Math.min(100, (occToday/HARD_LIMIT)*100);
+  let cls = '';
+  if(occToday > HARD_LIMIT) cls='danger'; else if(occToday > SOFT_LIMIT) cls='warn';
+
+  const activeRooms = rooms.filter(r=>r.active).length;
+
+  document.getElementById('gaugeRow').innerHTML = `
+    <div class="card gauge-card">
+      <div class="label">Ocupación de hoy</div>
+      <div class="gauge-track">
+        <div class="gauge-fill ${cls}" style="width:${pctHard}%"></div>
+        <div class="gauge-mark" style="left:${Math.min(100,(SOFT_LIMIT/HARD_LIMIT)*100)}%"></div>
+      </div>
+      <div class="gauge-numbers"><span><strong>${occToday}</strong> personas hoy</span><span>límite recomendado ${SOFT_LIMIT} · máximo ${HARD_LIMIT}</span></div>
+    </div>
+    <div class="card gauge-card">
+      <div class="label">Habitaciones activas</div>
+      <div style="font-size:22px;font-family:Georgia,serif;color:var(--marsh-deep);">${activeRooms} de ${rooms.length}</div>
+      <div class="status-note">Capacidad física total con habitaciones activas: ${HARD_LIMIT} personas.</div>
+    </div>
+    <div class="card gauge-card">
+      <div class="label">Reservas registradas</div>
+      <div style="font-size:22px;font-family:Georgia,serif;color:var(--marsh-deep);">${futureReservations.length}</div>
+      <div class="status-note">Solo reservas vigentes o futuras (no incluye estadías ya finalizadas). Usa los filtros de abajo para ver el listado completo.</div>
+    </div>
+  `;
+}
+
+// ---------- Rendering: rooms editor ----------
+function renderRooms(){
+  document.getElementById('roomsSubtitle').textContent =
+    `${rooms.filter(r=>r.active).length} activas · capacidad total activa ${HARD_LIMIT} personas`;
+  const grid = document.getElementById('roomsGrid');
+  grid.innerHTML = rooms.map(r=>`
+    <div class="room-edit" data-id="${r.id}">
+      <input type="text" value="${r.name.replace(/"/g,'&quot;')}" data-field="name">
+      <div class="row">
+        <label>Camas: <input type="number" min="1" max="12" value="${r.capacity}" data-field="capacity"></label>
+        <label class="chk"><input type="checkbox" data-field="active" ${r.active?'checked':''}> Disponible</label>
+      </div>
+    </div>
+  `).join('');
+  grid.querySelectorAll('.room-edit').forEach(div=>{
+    const id = div.dataset.id;
+    div.querySelector('[data-field=name]').addEventListener('change', async e=>{
+      const room = rooms.find(x=>x.id===id); room.name = e.target.value || room.name;
+      await saveRooms(); renderAll();
+    });
+    div.querySelector('[data-field=capacity]').addEventListener('change', async e=>{
+      const room = rooms.find(x=>x.id===id); room.capacity = Math.max(1, Number(e.target.value)||1);
+      recalcHardLimit(); await saveRooms(); renderAll();
+    });
+    div.querySelector('[data-field=active]').addEventListener('change', async e=>{
+      const room = rooms.find(x=>x.id===id); room.active = e.target.checked;
+      recalcHardLimit(); await saveRooms(); renderAll();
+    });
+  });
+  // populate filter + form room selects
+  const filterSel = document.getElementById('filterRoom');
+  const currentFilter = filterSel.value;
+  filterSel.innerHTML = '<option value="">Todas las habitaciones</option>' +
+    rooms.map(r=>`<option value="${r.id}">${r.name}</option>`).join('');
+  filterSel.value = currentFilter;
+
+  const fRoom = document.getElementById('fRoom');
+  fRoom.innerHTML = rooms.map(r=>`<option value="${r.id}">${r.name} (${r.capacity} camas)${r.active?'':' — inactiva'}</option>`).join('');
+}
+
+// ---------- Rendering: calendar ----------
+function daysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
+
+function renderCalendar(){
+  const label = new Date(currentYear, currentMonth, 1).toLocaleDateString('es-CR',{month:'long', year:'numeric'});
+  document.getElementById('monthLabel').textContent = label.charAt(0).toUpperCase()+label.slice(1);
+
+  const nDays = daysInMonth(currentYear, currentMonth);
+  const todayStr = fmtDate(new Date());
+  const table = document.getElementById('calTable');
+
+  let thead = '<thead><tr><th class="room-name">Habitación</th>';
+  for(let d=1; d<=nDays; d++){
+    const dStr = fmtDate(new Date(currentYear, currentMonth, d));
+    thead += `<th class="${dStr===todayStr?'today':''}">${d}</th>`;
+  }
+  thead += '</tr></thead>';
+
+  let tbody = '<tbody>';
+  rooms.forEach(room=>{
+    tbody += `<tr><td class="room-name">${room.name}${room.active?'':' (inactiva)'}</td>`;
+    for(let d=1; d<=nDays; d++){
+      const dStr = fmtDate(new Date(currentYear, currentMonth, d));
+      tbody += `<td class="day-cell" data-room="${room.id}" data-date="${dStr}"></td>`;
+    }
+    tbody += '</tr>';
+  });
+  tbody += '</tbody>';
+  table.innerHTML = thead + tbody;
+
+  // ---- calcular ocupación por celda (habitación + día) dentro del mes visible ----
+  const monthStart = new Date(currentYear, currentMonth, 1);
+  const monthEnd = new Date(currentYear, currentMonth, nDays);
+  const cellData = {}; // key: `${roomId}|${dateStr}` -> {total, list:[reservas]}
+
+  reservations.forEach(r=>{
+    const ci = parseDate(r.checkin), co = parseDate(r.checkout);
+    if(!isValidDate(ci) || !isValidDate(co)){
+      console.warn('Reserva con fecha inválida, se omite del calendario. Revisa este registro en la hoja de Google Sheets:', r);
+      return;
+    }
+    if(co <= monthStart || ci > monthEnd) return;
+    const startDay = ci < monthStart ? 1 : ci.getDate();
+    const lastNight = new Date(co.getTime() - MS_DAY);
+    const endDay = lastNight > monthEnd ? nDays : lastNight.getDate();
+    if(endDay < startDay) return;
+
+    for(let d=startDay; d<=endDay; d++){
+      const dStr = fmtDate(new Date(currentYear, currentMonth, d));
+      const key = r.roomId + '|' + dStr;
+      if(!cellData[key]) cellData[key] = {total:0, list:[]};
+      cellData[key].total += Number(r.people);
+      cellData[key].list.push(r);
+    }
+
+    // etiqueta visible solo en el primer día de la estadía (dentro del mes visible)
+    const startCell = table.querySelector(`td.day-cell[data-room="${r.roomId}"][data-date="${fmtDate(new Date(currentYear,currentMonth,startDay))}"]`);
+    if(startCell){
+      const label = document.createElement('div');
+      label.className = 'res-label';
+      label.style.background = typeColor(r.type);
+      label.textContent = `${r.group} (${r.people})`;
+      label.title = `${r.group} · ${typeLabel(r.type)} · ${r.people} personas · ${r.checkin} a ${r.checkout}`;
+      label.addEventListener('click', (e)=>{ e.stopPropagation(); openModal(r.id); });
+      startCell.appendChild(label);
+    }
+  });
+
+  // pintar celdas según ocupación (día completo con color distinto si hay reserva)
+  Object.keys(cellData).forEach(key=>{
+    const [roomId, dStr] = key.split('|');
+    const td = table.querySelector(`td.day-cell[data-room="${roomId}"][data-date="${dStr}"]`);
+    if(!td) return;
+    const room = rooms.find(r=>r.id===roomId);
+    const cap = room ? Number(room.capacity) : 6;
+    const data = cellData[key];
+    td.classList.add(data.total >= cap ? 'occ-full' : 'occ-partial');
+    const names = data.list.map(x=>`${x.group} (${x.people}p, ${typeLabel(x.type)})`).join(' · ');
+    td.title = `Ocupación: ${data.total}/${cap} personas — ${names}`;
+    td.dataset.occTotal = data.total;
+    td.dataset.occCap = cap;
+  });
+
+  table.querySelectorAll('td.day-cell').forEach(td=>{
+    td.addEventListener('click', (e)=>{
+      if(e.target.classList.contains('res-label')) return; // ya manejado por su propio listener
+      const roomId = td.dataset.room, dStr = td.dataset.date;
+      if(dStr < todayStr){
+        alert('No se pueden crear reservas nuevas en fechas pasadas. Elige una fecha de hoy en adelante.');
+        return;
+      }
+      const key = roomId + '|' + dStr;
+      const data = cellData[key];
+      if(data){
+        const room = rooms.find(r=>r.id===roomId);
+        const cap = room ? Number(room.capacity) : 6;
+        const names = data.list.map(x=>`• ${x.group} (${x.people} personas, ${typeLabel(x.type)})`).join('\n');
+        if(data.total >= cap){
+          alert(`Esta habitación ya está a capacidad completa el ${dStr} (${data.total}/${cap} personas):\n\n${names}\n\nElige otra fecha, otra habitación, o edita una reserva existente haciendo clic sobre ella.`);
+          return;
+        } else {
+          const proceed = confirm(`Aviso: esta habitación ya tiene reserva(s) el ${dStr} (ocupación ${data.total}/${cap} personas):\n\n${names}\n\n¿Deseas continuar y crear una reserva adicional para esa fecha?`);
+          if(!proceed) return;
+        }
+      }
+      openModal(null, roomId, dStr);
+    });
+  });
+}
+
+// ---------- Rendering: list ----------
+function renderList(){
+  const filterRoom = document.getElementById('filterRoom').value;
+  const filterType = document.getElementById('filterType').value;
+  const filterStatus = document.getElementById('filterStatus').value;
+  const todayS = fmtDate(new Date());
+  let list = reservations.slice().sort((a,b)=>a.checkin.localeCompare(b.checkin));
+  if(filterRoom) list = list.filter(r=>r.roomId===filterRoom);
+  if(filterType) list = list.filter(r=>r.type===filterType);
+  if(filterStatus==='future') list = list.filter(r=>{ const co=parseDate(r.checkout); return isValidDate(co) && fmtDate(co) >= todayS; });
+  if(filterStatus==='past') list = list.filter(r=>{ const co=parseDate(r.checkout); return isValidDate(co) && fmtDate(co) < todayS; });
+
+  document.getElementById('resCount').textContent = `${list.length} reserva(s) mostradas de ${reservations.length} totales`;
+
+  const tbody = document.getElementById('resTbody');
+  if(list.length===0){
+    tbody.innerHTML = `<tr><td colspan="8" class="empty">No hay reservas que coincidan con los filtros.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = list.map(r=>{
+    const room = rooms.find(x=>x.id===r.roomId);
+    const ci = parseDate(r.checkin), co = parseDate(r.checkout);
+    const checkinDisp = isValidDate(ci) ? fmtDate(ci) : (r.checkin || '—');
+    const checkoutDisp = isValidDate(co) ? fmtDate(co) : (r.checkout || '—');
+    return `<tr>
+      <td>${room?room.name:'—'}</td>
+      <td>${r.group}</td>
+      <td><span class="tag" style="background:${typeColor(r.type)}">${typeLabel(r.type)}</span></td>
+      <td>${r.people}</td>
+      <td>${checkinDisp}</td>
+      <td>${checkoutDisp}</td>
+      <td>${r.responsable||'—'}</td>
+      <td>${r.contact||'—'}</td>
+      <td class="actions">
+        <button data-edit="${r.id}">Editar</button>
+        <button data-del="${r.id}" class="del">Eliminar</button>
+      </td>
+    </tr>`;
+  }).join('');
+  tbody.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click', ()=>openModal(b.dataset.edit)));
+  tbody.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click', async ()=>{
+    if(document.body.classList.contains('readonly')) return;
+    if(confirm('¿Eliminar esta reserva? Esta acción no se puede deshacer.')){
+      reservations = reservations.filter(r=>r.id!==b.dataset.del);
+      await saveReservations();
+      renderAll();
+    }
+  }));
+}
+
+function renderAll(){
+  recalcHardLimit();
+  renderGauges();
+  renderRooms();
+  renderCalendar();
+  renderList();
+}
+
+// ---------- Modal ----------
+function openModal(resId, presetRoom, presetDate){
+  if(document.body.classList.contains('readonly')) return;
+  editingResId = resId;
+  const bg = document.getElementById('modalBg');
+  document.getElementById('modalWarnings').innerHTML = '';
+  document.getElementById('deleteResBtn').style.display = resId ? 'inline-block' : 'none';
+
+  const fCheckinEl = document.getElementById('fCheckin');
+  const fCheckoutEl = document.getElementById('fCheckout');
+
+  if(resId){
+    const r = reservations.find(x=>x.id===resId);
+    document.getElementById('modalTitle').textContent = 'Editar reserva';
+    // al editar una reserva ya existente no forzamos fecha mínima: puede ser una reserva
+    // pasada que el personal solo quiere corregir o eliminar.
+    fCheckinEl.removeAttribute('min');
+    fCheckoutEl.removeAttribute('min');
+    document.getElementById('fRoom').value = r.roomId;
+    document.getElementById('fGroup').value = r.group;
+    document.getElementById('fType').value = r.type;
+    document.getElementById('fPeople').value = r.people;
+    fCheckinEl.value = r.checkin;
+    fCheckoutEl.value = r.checkout;
+    document.getElementById('fResponsable').value = r.responsable||'';
+    document.getElementById('fContact').value = r.contact||'';
+    document.getElementById('fNotes').value = r.notes||'';
+  } else {
+    document.getElementById('modalTitle').textContent = 'Nueva reserva';
+    // las reservas nuevas solo se pueden crear de hoy en adelante, nunca en el pasado.
+    const todayS = fmtDate(new Date());
+    fCheckinEl.min = todayS;
+    fCheckoutEl.min = todayS;
+    document.getElementById('fRoom').value = presetRoom || (rooms[0] && rooms[0].id);
+    document.getElementById('fGroup').value = '';
+    document.getElementById('fType').value = 'turista';
+    document.getElementById('fPeople').value = 1;
+    fCheckinEl.value = presetDate || todayS;
+    const co = presetDate ? fmtDate(new Date(parseDate(presetDate).getTime()+MS_DAY)) : fmtDate(new Date(Date.now()+MS_DAY));
+    fCheckoutEl.value = co;
+    document.getElementById('fResponsable').value = '';
+    document.getElementById('fContact').value = '';
+    document.getElementById('fNotes').value = '';
+  }
+  bg.classList.add('open');
+}
+function closeModal(){ document.getElementById('modalBg').classList.remove('open'); editingResId=null; }
+
+async function saveModal(){
+  const roomId = document.getElementById('fRoom').value;
+  const group = document.getElementById('fGroup').value.trim();
+  const type = document.getElementById('fType').value;
+  const people = Number(document.getElementById('fPeople').value);
+  const checkin = document.getElementById('fCheckin').value;
+  const checkout = document.getElementById('fCheckout').value;
+  const responsable = document.getElementById('fResponsable').value.trim();
+  const contact = document.getElementById('fContact').value.trim();
+  const notes = document.getElementById('fNotes').value.trim();
+
+  const warnBox = document.getElementById('modalWarnings');
+  warnBox.innerHTML = '';
+
+  if(!group){ warnBox.innerHTML = '<div class="danger-box">Indica el nombre del grupo.</div>'; return; }
+  if(!responsable){ warnBox.innerHTML = '<div class="danger-box">Indica el funcionario del parque responsable de registrar esta reserva.</div>'; return; }
+  if(!people || people<1){ warnBox.innerHTML = '<div class="danger-box">El número de personas debe ser al menos 1.</div>'; return; }
+  if(!editingResId && checkin && checkin < fmtDate(new Date())){
+    warnBox.innerHTML = '<div class="danger-box">No se pueden crear reservas nuevas con fecha de entrada anterior a hoy.</div>';
+    return;
+  }
+  if(!checkin || !checkout || parseDate(checkout) <= parseDate(checkin)){
+    warnBox.innerHTML = '<div class="danger-box">La fecha de salida debe ser posterior a la fecha de entrada.</div>'; return;
+  }
+
+  const room = rooms.find(r=>r.id===roomId);
+
+  // check room capacity overlap day by day
+  let roomOverflow = false, parkOverflowSoft = false, parkOverflowHard = false;
+  let d = parseDate(checkin);
+  const end = parseDate(checkout);
+  while(d < end){
+    const dStr = fmtDate(d);
+    const roomOcc = roomOccupancyOnDate(roomId, dStr, editingResId) + people;
+    if(roomOcc > Number(room.capacity)) roomOverflow = true;
+    const parkOcc = occupancyOnDate(dStr, editingResId) + people;
+    if(parkOcc > SOFT_LIMIT) parkOverflowSoft = true;
+    if(parkOcc > HARD_LIMIT) parkOverflowHard = true;
+    d = new Date(d.getTime()+MS_DAY);
+  }
+
+  if(roomOverflow){
+    warnBox.innerHTML += `<div class="danger-box">Esta habitación no tiene camas suficientes para ${people} personas en esas fechas (capacidad: ${room.capacity}). Ajusta las fechas, el número de personas o elige otra habitación.</div>`;
+    return;
+  }
+  if(parkOverflowHard){
+    warnBox.innerHTML += `<div class="danger-box">Con esta reserva se supera la capacidad física total del albergue (${HARD_LIMIT} personas) en al menos un día. Revisa las fechas.</div>`;
+    return;
+  }
+  if(parkOverflowSoft){
+    warnBox.innerHTML += `<div class="warning-box">Aviso: con esta reserva la ocupación total del albergue supera el máximo recomendado de ${SOFT_LIMIT} personas (por baños, duchas y cocina) en al menos un día. Puedes continuar si el equipo lo autoriza.</div>`;
+  }
+
+  if(editingResId){
+    const r = reservations.find(x=>x.id===editingResId);
+    Object.assign(r, {roomId, group, type, people, checkin, checkout, responsable, contact, notes});
+  } else {
+    reservations.push({id:uid(), roomId, group, type, people, checkin, checkout, responsable, contact, notes});
+  }
+  await saveReservations();
+  closeModal();
+  renderAll();
+}
+
+// ---------- Exportar a Excel ----------
+function exportToExcel(){
+  if(typeof XLSX === 'undefined'){
+    alert('No se pudo cargar el motor de exportación. Verifica tu conexión e intenta de nuevo.');
+    return;
+  }
+  const roomsSheet = rooms.map(r=>({
+    'Habitación': r.name,
+    'Capacidad (camas)': r.capacity,
+    'Disponible': r.active ? 'Sí' : 'No'
+  }));
+  const resSheet = reservations.slice().sort((a,b)=>a.checkin.localeCompare(b.checkin)).map(r=>{
+    const room = rooms.find(x=>x.id===r.roomId);
+    return {
+      'Habitación': room ? room.name : '—',
+      'Grupo': r.group,
+      'Tipo de huésped': typeLabel(r.type),
+      'Personas': r.people,
+      'Entrada': r.checkin,
+      'Salida': r.checkout,
+      'Responsable (funcionario)': r.responsable || '',
+      'Contacto del grupo': r.contact || '',
+      'Notas': r.notes || ''
+    };
+  });
+  const wb = XLSX.utils.book_new();
+  const wsRes = XLSX.utils.json_to_sheet(resSheet);
+  const wsRooms = XLSX.utils.json_to_sheet(roomsSheet);
+  XLSX.utils.book_append_sheet(wb, wsRes, 'Reservas');
+  XLSX.utils.book_append_sheet(wb, wsRooms, 'Habitaciones');
+  const stamp = fmtDate(new Date());
+  XLSX.writeFile(wb, `respaldo-reservas-palo-verde-${stamp}.xlsx`);
+}
+
+// ---------- Modo solo lectura (preferencia local del navegador) ----------
+function loadReadonlyPref(){
+  try{ return localStorage.getItem('pnpv_readonly_pref') === '1'; }catch(e){ return false; }
+}
+function setReadonlyPref(val){
+  document.body.classList.toggle('readonly', val);
+  document.getElementById('roToggle').checked = val;
+  try{ localStorage.setItem('pnpv_readonly_pref', val ? '1' : '0'); }catch(e){}
+}
+
+// ---------- Init & events ----------
+document.getElementById('toggleRoomsBtn').addEventListener('click', ()=>{
+  const p = document.getElementById('roomsPanel');
+  p.style.display = p.style.display==='none' ? 'block' : 'none';
+});
+document.getElementById('prevMonth').addEventListener('click', ()=>{
+  currentMonth--; if(currentMonth<0){currentMonth=11; currentYear--;}
+  renderCalendar();
+});
+document.getElementById('nextMonth').addEventListener('click', ()=>{
+  currentMonth++; if(currentMonth>11){currentMonth=0; currentYear++;}
+  renderCalendar();
+});
+document.getElementById('newResBtn').addEventListener('click', ()=>openModal(null));
+document.getElementById('cancelModal').addEventListener('click', closeModal);
+document.getElementById('saveModal').addEventListener('click', saveModal);
+document.getElementById('deleteResBtn').addEventListener('click', async ()=>{
+  if(editingResId && confirm('¿Eliminar esta reserva?')){
+    reservations = reservations.filter(r=>r.id!==editingResId);
+    await saveReservations();
+    closeModal();
+    renderAll();
+  }
+});
+document.getElementById('filterRoom').addEventListener('change', renderList);
+document.getElementById('filterType').addEventListener('change', renderList);
+document.getElementById('filterStatus').addEventListener('change', renderList);
+document.getElementById('modalBg').addEventListener('click', (e)=>{ if(e.target.id==='modalBg') closeModal(); });
+document.getElementById('exportBtn').addEventListener('click', exportToExcel);
+document.getElementById('roToggle').addEventListener('change', (e)=>setReadonlyPref(e.target.checked));
+document.getElementById('refreshBtn').addEventListener('click', async ()=>{ await loadData(); renderAll(); });
+
+(async function init(){
+  setReadonlyPref(loadReadonlyPref());
+  await loadData();
+  renderAll();
+  setInterval(async ()=>{
+    if(document.hidden) return;
+    await loadData(true);
+    renderAll();
+  }, AUTO_REFRESH_MS);
+})();
+</script>
+</body>
+</html>
